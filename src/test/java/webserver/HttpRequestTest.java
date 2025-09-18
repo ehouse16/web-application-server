@@ -27,4 +27,16 @@ public class HttpRequestTest {
         assertEquals("keep-alive", request.getHeader("Connection"));
         assertEquals("soyun", request.getParameter("userId"));
     }
+
+    @Test
+    public void request_POST() throws Exception{
+        InputStream inputStream = new FileInputStream(new File(testDirectory + "Http_POST.txt"));
+
+        HttpRequest request = new HttpRequest(inputStream);
+
+        assertEquals("POST", request.getMethod());
+        assertEquals("/user/create", request.getPath());
+        assertEquals("keep-alive", request.getHeader("Connection"));
+        assertEquals("soyun", request.getParameter("userId"));
+    }
 }
