@@ -2,75 +2,103 @@ package util;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import webserver.WebServer;
 
 import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.util.HashMap;
 import java.util.Map;
 
 public class HttpRequest {
-    String method;
-    String url;
-    String body;
-    Map<String, String> headers = new HashMap<>();
+    private String method;
+    private String path;
+    private String body;
+    private final Map<String, String> headers = new HashMap<>();
+    private final Map<String, String> params = new HashMap<>();
     private static final Logger log = LoggerFactory.getLogger(HttpRequest.class);
+    private final BufferedReader reader;
 
+    public HttpRequest(InputStream in) throws IOException {
+        reader = new BufferedReader(new InputStreamReader(in));
 
-    public HttpRequest(BufferedReader reader) throws IOException{
-        // 1. 요청 라인 파싱 ("GET /index.html HTTP/1.1")
+        // 1. Request Line 파싱
         String line = reader.readLine();
-        if(line == null || line.isEmpty()){
+        if (line == null || line.isEmpty()) {
             throw new IOException("Empty Request line");
         }
 
-        String[] header = line.split(" ");
+        parseRequestLine(line);
 
-        if(header.length < 2){
-            log.debug("Headers 2개보다 적음");
-        }
-        this.method = header[0]; // method 저장
-        this.url = header[1]; // URL 저장
-
-        if("/favicon.ico".equals(url)) {
-            log.debug("Favicon 요청 무시하기");
+        // favicon 요청 무시
+        if ("/favicon.ico".equals(path)) {
+            log.debug("Favicon 요청 무시");
         }
 
-        // Header 파싱
-        while((line = reader.readLine()) != null && !line.isEmpty()){
-            String[] headerToken = line.split(": ");
+        // 2. Header 파싱
+        parseHeaders();
 
-            headers.put(headerToken[0], headerToken[1]);
-        }
-
-        // 3. Body 파싱
-        if(headers.containsKey("Content-Length")){
-            int length = Integer.parseInt(headers.get("Content-Length"));
-            char[] chars = new char[length];
-            int read = reader.read(chars, 0, length);
-            body = new String(chars, 0, read);
-        }
+        // 3. Body 파싱 (POST 용)
+        parseBody();
     }
 
-    public String getUrl(){
-        return url;
-    }
-
-    public String getMethod(){
+    public String getMethod() {
         return method;
     }
 
-    public Map<String,String> getHeader(){
-        return headers;
+    public String getPath() {
+        return path;
     }
 
-    public String getBody(){
+    public String getHeader(String name) {
+        return headers.get(name);
+    }
+
+    public String getBody() {
         return body;
     }
 
-    public Map<String, String> getCookies(){
-        String cookieHeader = headers.get("Cookie");
+    public String getParameter(String name) {
+        return params.get(name);
+    }
 
+    public Map<String, String> getCookies() {
+        String cookieHeader = headers.get("Cookie");
         return HttpRequestUtils.parseCookies(cookieHeader);
+    }
+
+    private void parseRequestLine(String requestLine) throws IOException {
+        String[] tokens = requestLine.split(" ");
+        if (tokens.length < 2) throw new IOException("Invalid Request line");
+
+        this.method = tokens[0];
+
+        int index = tokens[1].indexOf('?');
+        this.path = (index == -1) ? tokens[1] : tokens[1].substring(0, index);
+
+        if (index != -1) {
+            parseParams(tokens[1].substring(index + 1));
+        }
+    }
+
+    private void parseParams(String queryString) {
+        params.putAll(HttpRequestUtils.parseQueryString(queryString));
+    }
+
+    private void parseHeaders() throws IOException {
+        String line;
+        while ((line = reader.readLine()) != null && !line.isEmpty()) {
+            String[] headerTokens = line.split(": ", 2);
+            headers.put(headerTokens[0], headerTokens[1]);
+        }
+    }
+
+    private void parseBody() throws IOException {
+        if (headers.containsKey("Content-Length")) {
+            int length = Integer.parseInt(headers.get("Content-Length"));
+            body = IOUtils.readData(reader, length);
+
+            parseParams(body);
+        }
     }
 }

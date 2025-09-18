@@ -14,45 +14,49 @@ import java.util.Map;
 
 public class RequestHandler extends Thread {
     private static final Logger log = LoggerFactory.getLogger(RequestHandler.class);
-
-    private Socket connection;
-    private BufferedReader bf = null;
+    private final Socket connection;
 
     public RequestHandler(Socket connectionSocket) {
         this.connection = connectionSocket;
     }
 
+    @Override
     public void run() {
-        log.debug("New Client Connect! Connected IP : {}, Port : {}", connection.getInetAddress(),
-                connection.getPort());
+        log.debug("New Client Connect! Connected IP : {}, Port : {}", connection.getInetAddress(), connection.getPort());
 
         try (InputStream in = connection.getInputStream(); OutputStream out = connection.getOutputStream()) {
-            // TODO 사용자 요청에 대한 처리는 이 곳에 구현하면 된다.
-            bf = new BufferedReader(new InputStreamReader(in));
+            HttpRequest request = new HttpRequest(in);
             DataOutputStream dos = new DataOutputStream(out);
 
-            // 1. 요청 파싱
-            HttpRequest request = new HttpRequest(bf);
-
-            // 2. HTTP method에 따라 분기
-            if("GET".equals(request.getMethod())){
-                if(request.getUrl().equals("/user/list")){
+            if ("GET".equals(request.getMethod())) {
+                if ("/user/list".equals(request.getPath())) {
                     handleUserList(request, dos);
-                }else {
+                } else if ("/user/create".equals(request.getPath())) {
+                    User user = UserRequestParser.createUserFromParams(Map.of(
+                            "userId", request.getParameter("userId"),
+                            "name", request.getParameter("name"),
+                            "password", request.getParameter("password"),
+                            "email", request.getParameter("email")
+                    ));
+                    Database.addUser(user);
+                    log.debug("New User Created : {}", user);
+                    response302Header(dos, "/index.html");
+                } else {
                     doGet(request, dos);
                 }
-            } else if("POST".equals(request.getMethod())){
+            } else if ("POST".equals(request.getMethod())) {
                 doPost(request, dos);
-            } else{
-                log.info(request.getMethod() + " not supported");
+            } else {
+                log.info("{} not supported", request.getMethod());
             }
+
         } catch (IOException e) {
-            log.error(e.getMessage());
+            log.error("Request Handling Error", e);
         }
     }
 
     private void doGet(HttpRequest request, DataOutputStream dos) throws IOException {
-        String url = request.getUrl();
+        String url = request.getPath();
 
         if(url.equals("/"))
             url = "/index.html";
@@ -71,10 +75,10 @@ public class RequestHandler extends Thread {
     }
 
     private void doPost(HttpRequest request, DataOutputStream dos) throws IOException {
-        String url = request.getUrl();
+        String url = request.getPath();
 
         if(url.startsWith("/user/create")) {
-            User user = UserRequestParser.parserFromBody(request.getBody());
+            User user = UserRequestParser.parseBody(request.getBody());
 
             //회원가입 하면 유저 추가하기
             Database.addUser(user);
@@ -194,7 +198,7 @@ public class RequestHandler extends Thread {
             sb.append("</body></html>");
 
             byte[] body = sb.toString().getBytes();
-            response200Header(dos, body.length, request.getUrl());
+            response200Header(dos, body.length, request.getPath());
             responseBody(dos, body);
         } else {
             response302Header(dos, "/user/login.html");

@@ -2,22 +2,24 @@ package webserver;
 
 import model.User;
 import util.HttpRequestUtils;
+
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
-
 import java.util.Map;
 
 public class UserRequestParser {
-    public static User parserFromUrl(String url) {
 
-        int index = url.indexOf('?');
+    public static User createUserFromParams(Map<String, String> params) {
+        return createUser(params);
 
-        if (index == -1) {
-            throw new IllegalArgumentException("Invalid URL");
-        }
+    }
 
-        String requestParams = url.substring(index + 1);
-        Map<String, String> params = HttpRequestUtils.parseQueryString(requestParams);
+    private static String decode(String value) {
+        return URLDecoder.decode(value, StandardCharsets.UTF_8);
+    }
+
+    public static User parseBody(String body) {
+        Map<String, String> params = HttpRequestUtils.parseQueryString(body);
 
         return createUser(params);
     }
@@ -29,20 +31,6 @@ public class UserRequestParser {
         String email = decode(params.getOrDefault("email", ""));
 
         return new User(userId, name, password, email);
-    }
-
-    public static User parserFromBody(String body) {
-        if(body == null || body.isEmpty()){
-            throw new IllegalArgumentException("Invalid body");
-        }
-
-        Map<String, String> params = HttpRequestUtils.parseQueryString(body);
-
-        return createUser(params);
-    }
-
-    private static String decode(String value) {
-        return URLDecoder.decode(value, StandardCharsets.UTF_8);
     }
 
     public static Map<String, String> getParams(String body){
